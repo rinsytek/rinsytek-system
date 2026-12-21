@@ -1,0 +1,216 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum DocumentType {
+  COTIZACION
+  FACTURA
+
+  @@map("tipo_documento")
+}
+
+enum DocumentStatus {
+  BORRADOR
+  PENDIENTE
+  ENVIADA
+  APROBADA
+  FACTURADA
+  PAGADA
+  CANCELADA
+  VENCIDA
+
+  @@map("estado_documento")
+}
+
+enum ClientStatus {
+  ACTIVO
+  PROSPECTO
+  NEGOCIACION
+  INACTIVO
+
+  @@map("estado_cliente")
+}
+
+enum Currency {
+  CLP
+  USD
+  EUR
+  UF
+
+  @@map("moneda")
+}
+
+enum Role {
+  ADMIN
+  USER
+
+  @@map("rol")
+}
+
+model User {
+  id                 String    @id @default(cuid())
+  email              String    @unique @map("correo")
+  name               String    @map("nombre")
+  picture            String?   @map("foto")
+  googleId           String?   @unique @map("google_id")
+  googleAccessToken  String?   @map("google_token_acceso")
+  googleRefreshToken String?   @map("google_token_refresco")
+  googleTokenExpiry  DateTime? @map("google_token_expiracion")
+  role               Role      @default(USER) @map("rol")
+  clients            Client[]
+  documents          Quote[]
+  createdAt          DateTime  @default(now()) @map("creado_en")
+  updatedAt          DateTime  @updatedAt @map("actualizado_en")
+
+  @@map("usuarios")
+}
+
+model Client {
+  id              String          @id @default(cuid())
+  razonSocial     String          @map("razon_social")
+  rut             String          @unique
+  giro            String?         @map("giro")
+  direccionFiscal String?         @map("direccion_fiscal")
+  contactoPrincipal String?       @map("contacto_principal")
+  telefono        String?         @map("telefono")
+  emailFacturacion String?        @map("correo_facturacion")
+  status          ClientStatus    @default(ACTIVO) @map("estado")
+  driveFolderId   String?         @map("carpeta_drive_id")
+  createdBy       String?         @map("creado_por")
+  userId          String?         @map("usuario_id")
+  user            User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  documents       Quote[]
+  createdAt       DateTime        @default(now()) @map("creado_en")
+  updatedAt       DateTime        @updatedAt @map("actualizado_en")
+
+  @@index([rut])
+  @@index([status])
+  @@map("clientes")
+}
+
+model Quote {
+  id            String         @id @default(cuid())
+  type          DocumentType   @default(COTIZACION) @map("tipo")
+  folio         String         @unique
+  status        DocumentStatus @default(BORRADOR) @map("estado")
+  issueDate     DateTime       @map("fecha_emision")
+  validUntil    DateTime?      @map("valido_hasta")
+  currency      Currency       @default(CLP) @map("moneda")
+  paymentTerms  String?        @map("condiciones_pago")
+  clientId      String         @map("cliente_id")
+  client        Client         @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  createdById   String?        @map("creado_por_id")
+  createdBy     User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  items         QuoteItem[]
+  subtotal      Decimal        @default(0) @db.Decimal(14, 2) @map("subtotal")
+  discountGlobal Decimal       @default(0) @db.Decimal(14, 2) @map("descuento_global")
+  taxBase       Decimal        @default(0) @db.Decimal(14, 2) @map("base_imponible")
+  taxTotal      Decimal        @default(0) @db.Decimal(14, 2) @map("impuesto_total")
+  total         Decimal        @default(0) @db.Decimal(14, 2) @map("total")
+  notes         String?        @map("notas")
+  driveFileId   String?        @map("archivo_drive_id")
+  driveUrl      String?        @map("drive_url")
+  driveSynced   Boolean        @default(false) @map("sincronizado_drive")
+  driveFolderId String?        @map("carpeta_drive_id")
+  dteRecord     DteRecord?
+  createdAt     DateTime       @default(now()) @map("creado_en")
+  updatedAt     DateTime       @updatedAt @map("actualizado_en")
+
+  @@index([folio])
+  @@index([clientId])
+  @@index([status])
+  @@map("cotizaciones")
+}
+
+model QuoteItem {
+  id          String   @id @default(cuid())
+  quoteId     String   @map("cotizacion_id")
+  quote       Quote    @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  description String   @map("descripcion")
+  detail      String?  @map("detalle")
+  quantity    Decimal  @default(1) @db.Decimal(12, 4) @map("cantidad")
+  unit        String   @default("hrs") @map("unidad")
+  unitPrice   Decimal  @default(0) @db.Decimal(14, 2) @map("precio_unitario")
+  discountPercent Decimal @default(0) @db.Decimal(6, 2) @map("porcentaje_descuento")
+  taxPercent  Decimal  @default(19) @db.Decimal(6, 2) @map("porcentaje_impuesto")
+  total       Decimal  @default(0) @db.Decimal(14, 2) @map("total")
+  sortOrder   Int      @default(0) @map("orden")
+
+  @@index([quoteId])
+  @@map("detalles_cotizacion")
+}
+
+model DriveFile {
+  id        String   @id @default(cuid())
+  name      String   @map("nombre")
+  driveId   String   @map("drive_id")
+  url       String?  @map("url")
+  size      Int?     @map("tamano")
+  mimeType  String?  @map("tipo_mime")
+  parentFolder String? @map("carpeta_padre")
+  quoteId   String?  @map("cotizacion_id")
+  clientId  String?  @map("cliente_id")
+  syncedAt  DateTime @default(now()) @map("sincronizado_en")
+  createdAt DateTime @default(now()) @map("creado_en")
+
+  @@index([driveId])
+  @@map("archivos_drive")
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  action    String   @map("accion")
+  entity    String   @map("entidad")
+  entityId  String?  @map("entidad_id")
+  userId    String?  @map("usuario_id")
+  metadata  Json?    @map("metadatos")
+  createdAt DateTime @default(now()) @map("creado_en")
+
+  @@index([entity, entityId])
+  @@map("registros_auditoria")
+}
+
+model Company {
+  id             String   @id @default("main")
+  razonSocial    String   @default("") @map("razon_social")
+  nombreComercial String  @default("") @map("nombre_comercial")
+  rut            String   @default("") @map("rut")
+  giro           String   @default("") @map("giro")
+  direccion      String   @default("") @map("direccion")
+  comuna         String   @default("") @map("comuna")
+  telefono       String   @default("") @map("telefono")
+  email          String   @default("") @map("correo")
+  actividadEconomica Int  @default(0) @map("actividad_economica")
+  updatedAt      DateTime @updatedAt @map("actualizado_en")
+
+  @@map("configuracion_empresa")
+}
+
+model DteRecord {
+  id            String   @id @default(cuid())
+  quoteId       String   @unique @map("cotizacion_id")
+  quote         Quote    @relation(fields: [quoteId], references: [id], onDelete: Restrict)
+  tipoDte       Int      @default(33) @map("tipo_dte")
+  folio         Int?
+  trackId       Int?     @map("track_id")
+  emisorRut     String   @map("emisor_rut")
+  receptorRut   String   @map("receptor_rut")
+  receptorRazon String?  @map("receptor_razon")
+  estado        String   @default("EMITIDO") @map("estado")
+  estadoSii     String?  @map("estado_sii")
+  codigo        String?  @map("codigo")
+  xmlData       Json?    @map("xml_datos")
+  montoTotal    Decimal  @default(0) @db.Decimal(14, 2) @map("monto_total")
+  issuedById    String?  @map("emitido_por_id")
+  createdAt     DateTime @default(now()) @map("creado_en")
+  updatedAt     DateTime @updatedAt @map("actualizado_en")
+
+  @@index([emisorRut, tipoDte, folio])
+  @@map("dte_registros")
+}

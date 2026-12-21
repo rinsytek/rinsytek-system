@@ -1,0 +1,35 @@
+{
+  "name": "rinsytek_system",
+  "version": "1.0.0",
+  "description": "Rinsytek System - Generador de cotizaciones y facturas con integración a Google Drive",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run build:shared && concurrently -n API,WEB -c blue,green \"npm run dev --workspace=@rinsytek_system/api\" \"npm run dev --workspace=@rinsytek_system/web\"",
+    "dev:web": "npm run dev --workspace=@rinsytek_system/web",
+    "dev:api": "npm run build:shared && npm run dev --workspace=@rinsytek_system/api",
+    "build": "npm run build:shared && npm run build --workspace=@rinsytek_system/api && npm run build --workspace=@rinsytek_system/web",
+    "build:shared": "npm run build --workspace=@rinsytek_system/shared",
+    "build:web": "npm run build --workspace=@rinsytek_system/web",
+    "build:api": "npm run build:shared && npm run build --workspace=@rinsytek_system/api",
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run build:shared && npm run typecheck --workspaces --if-present",
+    "test": "npm run build:shared && npm run test --workspaces --if-present",
+    "test:web": "npm run build:shared && npm run test --workspace=@rinsytek_system/web",
+    "test:api": "npm run build:shared && npm run test --workspace=@rinsytek_system/api",
+    "test:shared": "npm run test --workspace=@rinsytek_system/shared",
+    "generate": "npm run generate --workspace=@rinsytek_system/api",
+    "migrate": "npm run migrate --workspace=@rinsytek_system/api",
+    "seed": "npm run build:shared && npm run seed --workspace=@rinsytek_system/api"
+  },
+  "devDependencies": {
+    "concurrently": "^9.0.1",
+    "typescript": "^5.6.3"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
