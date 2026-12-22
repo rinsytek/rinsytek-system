@@ -8,12 +8,11 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "npm run build:shared && concurrently -n API,WEB -c blue,green \"npm run dev --workspace=@rinsytek_system/api\" \"npm run dev --workspace=@rinsytek_system/web\"",
-    "dev:web": "npm run dev --workspace=@rinsytek_system/web",
-    "dev:api": "npm run build:shared && npm run dev --workspace=@rinsytek_system/api",
+    "dev": "npm run build:shared && npm run dev --workspace=@rinsytek_system/web",
+    "dev:web": "npm run build:shared && npm run dev --workspace=@rinsytek_system/web",
     "build": "npm run build:shared && npm run build --workspace=@rinsytek_system/api && npm run build --workspace=@rinsytek_system/web",
     "build:shared": "npm run build --workspace=@rinsytek_system/shared",
-    "build:web": "npm run build --workspace=@rinsytek_system/web",
+    "build:web": "npm run build:shared && npm run build --workspace=@rinsytek_system/web",
     "build:api": "npm run build:shared && npm run build --workspace=@rinsytek_system/api",
     "lint": "npm run lint --workspaces --if-present",
     "typecheck": "npm run build:shared && npm run typecheck --workspaces --if-present",
@@ -22,14 +21,14 @@
     "test:api": "npm run build:shared && npm run test --workspace=@rinsytek_system/api",
     "test:shared": "npm run test --workspace=@rinsytek_system/shared",
     "generate": "npm run generate --workspace=@rinsytek_system/api",
-    "migrate": "npm run migrate --workspace=@rinsytek_system/api",
-    "seed": "npm run build:shared && npm run seed --workspace=@rinsytek_system/api"
+    "check:migrations": "node scripts/amplify-export-migrations.mjs",
+    "seed": "npm run generate && npm run seed --workspace=@rinsytek_system/api"
   },
   "devDependencies": {
-    "concurrently": "^9.0.1",
+    "@aws-amplifygen3/adapter-nextjs": "^1.1.1",
     "typescript": "^5.6.3"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12.0"
   }
 }

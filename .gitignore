@@ -1,16 +1,26 @@
-node_modules
-dist
-build
+# Dependencias
+node_modules/
+**/node_modules/
+
+# Builds y artefactos
+dist/
+.next/
+.amplify/
+.open-next/
+coverage/
+*.tsbuildinfo
+generated/
+
+# Variables de entorno (nunca subir secretos ni .env locales)
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+apps/*/.env
+apps/*/.env.*
+!apps/*/.env.example
+
+# Logs y sistema
 *.log
+npm-debug.log*
 .DS_Store
-.next
-coverage
-.vscode/*
-!.vscode/extensions.json
-.idea
-tsconfig.tsbuildinfo
-apps/web/.vite
-apps/api/prisma/*.db
+Thumbs.db

@@ -1,7 +1,8 @@
-import type { Request, Response, NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
+import { createServerAuth } from '@aws-amplifygen3/auth-js/server';
 import { config } from '../config';
+import { prisma } from '../lib/prisma';
 
+/** Identidad de negocio derivada de la sesión A2 (Amplify Auth). */
 export interface AuthPayload {
   userId: string;
   email: string;
@@ -9,72 +10,109 @@ export interface AuthPayload {
   role: string;
 }
 
-declare global {
-  // eslint-disable-next-line @typescript-eslint/no-namespace
-  namespace Express {
-    interface Request {
-      user?: AuthPayload;
-    }
-  }
+export interface SessionIdentity {
+  id: string;
+  email: string;
+  name: string;
 }
 
-export function signToken(payload: AuthPayload): string {
-  return jwt.sign(payload, config.jwt.secret, {
-    expiresIn: config.jwt.expiresIn as jwt.SignOptions['expiresIn'],
-  });
-}
-
-export function verifyToken(token: string): AuthPayload {
-  return jwt.verify(token, config.jwt.secret) as AuthPayload;
-}
-
-/** Lee la cookie de sesión sin dependencias adicionales. */
-export function readSessionCookie(cookieHeader?: string): string | null {
-  if (!cookieHeader) return null;
-  for (const part of cookieHeader.split(';')) {
-    const [name, ...rest] = part.trim().split('=');
-    if (name === config.session.cookieName) {
-      try {
-        return decodeURIComponent(rest.join('='));
-      } catch {
-        return null;
-      }
-    }
-  }
-  return null;
-}
-
-export function authenticate(req: Request, res: Response, next: NextFunction): void {
-  const header = req.headers.authorization;
-  // Bearer se conserva por compatibilidad con clientes existentes y pruebas.
-  // El flujo de navegador usa la cookie HttpOnly; el token NO viaja en la URL.
-  const token = header && header.startsWith('Bearer ')
-    ? header.slice(7)
-    : readSessionCookie(req.headers.cookie);
-
-  if (!token) {
-    res.status(401).json({ success: false, error: 'No se proporcionó sesión válida' });
-    return;
-  }
+/**
+ * Valida la sesión en el servidor usando Amplify Auth (A2).
+ * Nunca acepta JWT propio, tokens en URL ni `localStorage`.
+ * Devuelve null si no hay sesión válida o si faltan las variables de backend.
+ */
+export async function getSessionIdentity(request: Request): Promise<SessionIdentity | null> {
+  const baseUrl = config.amplifyBackendUrl;
+  const publishableKey = config.amplifyPublishableKey;
+  if (!baseUrl || !publishableKey) return null;
 
   try {
-    req.user = verifyToken(token);
-    next();
+    const auth = createServerAuth({
+      baseUrl: `${baseUrl.replace(/\/$/, '')}/auth`,
+      publishableKey,
+      headers: request.headers,
+    });
+    const { data, error } = await auth.getUser();
+    if (error || !data?.user?.id || !data.user.email) return null;
+    return {
+      id: data.user.id,
+      email: data.user.email.toLowerCase(),
+      name: data.user.name || data.user.email.split('@')[0],
+    };
   } catch {
-    res.status(401).json({ success: false, error: 'Token inválido o expirado' });
+    return null;
   }
 }
 
-export function requireRole(...roles: string[]) {
-  return (req: Request, res: Response, next: NextFunction): void => {
-    if (!req.user) {
-      res.status(401).json({ success: false, error: 'No autenticado' });
-      return;
-    }
-    if (!roles.includes(req.user.role)) {
-      res.status(403).json({ success: false, error: 'Permisos insuficientes' });
-      return;
-    }
-    next();
+/**
+ * Resuelve el usuario de negocio y su rol desde la BD.
+ * Crea el registro de aplicación en el primer acceso (el rol por defecto es USER;
+ * ADMIN se asigna explícitamente en BD, nunca desde el cliente).
+ */
+export async function requireAuth(request: Request): Promise<AuthPayload> {
+  const identity = await getSessionIdentity(request);
+  if (!identity) {
+    throw new UnauthorizedError('Sesión no válida o inexistente');
+  }
+
+  const user = await prisma.user.upsert({
+    where: { id: identity.id },
+    create: {
+      id: identity.id,
+      email: identity.email,
+      name: identity.name,
+      role: 'USER',
+    },
+    update: {
+      email: identity.email,
+      name: identity.name,
+    },
+  });
+
+  return {
+    userId: user.id,
+    email: user.email,
+    name: user.name,
+    role: user.role,
   };
+}
+
+export class UnauthorizedError extends Error {
+  readonly status = 401;
+  constructor(message = 'No autorizado') {
+    super(message);
+    this.name = 'UnauthorizedError';
+  }
+}
+
+export class ForbiddenError extends Error {
+  readonly status = 403;
+  constructor(message = 'Acceso denegado') {
+    super(message);
+    this.name = 'ForbiddenError';
+  }
+}
+
+export class BadRequestError extends Error {
+  readonly status = 400;
+  constructor(message = 'Solicitud inválida') {
+    super(message);
+    this.name = 'BadRequestError';
+  }
+}
+
+export class NotFoundError extends Error {
+  readonly status = 404;
+  constructor(message = 'Recurso no encontrado') {
+    super(message);
+    this.name = 'NotFoundError';
+  }
+}
+
+export class ConflictError extends Error {
+  readonly status = 409;
+  constructor(message = 'Conflicto') {
+    super(message);
+    this.name = 'ConflictError';
+  }
 }

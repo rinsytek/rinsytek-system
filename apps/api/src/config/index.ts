@@ -33,7 +33,7 @@ function parseGoogleScopes(): string[] {
 }
 
 function parseCorsOrigins(): string[] {
-  const raw = process.env.CORS_ORIGIN || 'http://localhost:5173';
+  const raw = process.env.CORS_ORIGIN || 'http://localhost:3000';
   const origins = raw.split(',').map((s) => s.trim()).filter(Boolean);
   if (origins.includes('*')) {
     throw new Error('CORS_ORIGIN no puede ser "*"');
@@ -42,28 +42,14 @@ function parseCorsOrigins(): string[] {
 }
 
 const nodeEnv = process.env.NODE_ENV || 'development';
-const jwtSecret = process.env.JWT_SECRET || 'dev-secret-change-me';
-
-if (nodeEnv === 'production' && jwtSecret === 'dev-secret-change-me') {
-  throw new Error('JWT_SECRET debe configurarse en producción (valor por defecto rechazado)');
-}
 
 export const config = {
-  port: Number(process.env.PORT || 4000),
   nodeEnv,
   isProduction: nodeEnv === 'production',
+  /** Solo para desarrollo local sin backend Amplify. En Amplify NO se define DATABASE_URL. */
   databaseUrl: process.env.DATABASE_URL || '',
-  jwt: {
-    secret: jwtSecret,
-    // Antes: 7d. Una cookie de larga vida aumenta el impacto de un robo de sesión.
-    expiresIn: process.env.JWT_EXPIRES_IN || '1d',
-    cookieName: 'rinsytek_session',
-    cookieMaxAgeMs: 24 * 60 * 60 * 1000,
-  },
-  session: {
-    cookieName: 'rinsytek_session',
-    cookieMaxAgeMs: 24 * 60 * 60 * 1000,
-  },
+  amplifyBackendUrl: process.env.AMPLIFY_BACKEND_URL || '',
+  amplifyPublishableKey: process.env.AMPLIFY_BACKEND_PUBLISHABLE_KEY || '',
   google: {
     clientId: process.env.GOOGLE_CLIENT_ID || '',
     clientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
@@ -72,13 +58,14 @@ export const config = {
   },
   drive: {
     rootFolder: process.env.DRIVE_ROOT_FOLDER || 'Rinsytek System',
-    // Base64 de 32 bytes o hex de 64 caracteres. NUNCA un valor por defecto en producción.
+    /** Obligatoria para usar Drive; base64 de 32 bytes o hex de 64 caracteres. Sin valor por defecto. */
     tokenEncryptionKey: process.env.DRIVE_TOKEN_ENCRYPTION_KEY || '',
+    /** Tiempo máximo de una tarea asíncrona antes de marcarla FAILED. */
+    jobTimeoutMs: Number(process.env.DRIVE_JOB_TIMEOUT_MS || 5 * 60 * 1000),
   },
   corsOrigins: parseCorsOrigins(),
-  corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
   pdfOutputDir: process.env.PDF_OUTPUT_DIR || './generated',
-  // Apagado por defecto: ADMIN también queda limitado a sus propios registros.
+  /** Apagado por defecto: ADMIN también queda limitado a sus propios registros. */
   allowCrossTenantAdmin: process.env.TENANT_ADMIN_CROSS_ACCESS === 'true',
   smtp: {
     host: process.env.SMTP_HOST || '',

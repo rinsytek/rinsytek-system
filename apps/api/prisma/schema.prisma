@@ -1,5 +1,12 @@
+// Esquema de datos de Rinsytek System para Amplify Gen 3 (Auth A2).
+// La identidad y la sesión las gestiona Amplify Auth (tabla auth."user").
+// Esta BD guarda solo datos de negocio y referencia al id estable del usuario A2.
+// NO ejecutar `prisma migrate dev/db push/deploy` contra la BD de Amplify.
+// Las migraciones SQL planas viven en migrations/<14-digitos>_*.sql.
+
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["driverAdapters"]
 }
 
 datasource db {
@@ -54,43 +61,55 @@ enum Role {
 }
 
 model User {
-  id                 String    @id @default(cuid())
-  email              String    @unique @map("correo")
-  name               String    @map("nombre")
-  picture            String?   @map("foto")
-  googleId           String?   @unique @map("google_id")
-  googleAccessToken  String?   @map("google_token_acceso")
-  googleRefreshToken String?   @map("google_token_refresco")
-  googleTokenExpiry  DateTime? @map("google_token_expiracion")
-  role               Role      @default(USER) @map("rol")
-  clients            Client[]
-  documents          Quote[]
-  createdAt          DateTime  @default(now()) @map("creado_en")
-  updatedAt          DateTime  @updatedAt @map("actualizado_en")
+  id         String       @id
+  email      String       @unique @map("correo")
+  name       String       @map("nombre")
+  picture    String?      @map("foto")
+  role       Role         @default(USER) @map("rol")
+  clients    Client[]
+  documents  Quote[]
+  driveFiles DriveFile[]
+  driveToken DriveToken?
+  jobs       Job[]
+  createdAt  DateTime     @default(now()) @map("creado_en")
+  updatedAt  DateTime     @updatedAt @map("actualizado_en")
 
   @@map("usuarios")
 }
 
+/// Tokens de Google Drive cifrados en reposo (AES-256-GCM), vinculados al id A2.
+model DriveToken {
+  userId          String   @id @map("usuario_id")
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessTokenEnc  String   @map("token_acceso_cifrado")
+  refreshTokenEnc String?  @map("token_refresco_cifrado")
+  expiresAt       DateTime? @map("expira_en")
+  updatedAt       DateTime @updatedAt @map("actualizado_en")
+
+  @@map("tokens_drive")
+}
+
 model Client {
-  id              String          @id @default(cuid())
-  razonSocial     String          @map("razon_social")
-  rut             String          @unique
-  giro            String?         @map("giro")
-  direccionFiscal String?         @map("direccion_fiscal")
-  contactoPrincipal String?       @map("contacto_principal")
-  telefono        String?         @map("telefono")
-  emailFacturacion String?        @map("correo_facturacion")
-  status          ClientStatus    @default(ACTIVO) @map("estado")
-  driveFolderId   String?         @map("carpeta_drive_id")
-  createdBy       String?         @map("creado_por")
-  userId          String?         @map("usuario_id")
-  user            User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
-  documents       Quote[]
-  createdAt       DateTime        @default(now()) @map("creado_en")
-  updatedAt       DateTime        @updatedAt @map("actualizado_en")
+  id                String          @id @default(cuid())
+  razonSocial       String          @map("razon_social")
+  rut               String          @unique
+  giro              String?         @map("giro")
+  direccionFiscal   String?         @map("direccion_fiscal")
+  contactoPrincipal String?         @map("contacto_principal")
+  telefono          String?         @map("telefono")
+  emailFacturacion  String?         @map("correo_facturacion")
+  status            ClientStatus    @default(ACTIVO) @map("estado")
+  driveFolderId     String?         @map("carpeta_drive_id")
+  createdBy         String?         @map("creado_por")
+  userId            String?         @map("usuario_id")
+  user              User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  documents         Quote[]
+  createdAt         DateTime        @default(now()) @map("creado_en")
+  updatedAt         DateTime        @updatedAt @map("actualizado_en")
 
   @@index([rut])
   @@index([status])
+  @@index([userId])
   @@map("clientes")
 }
 
@@ -125,41 +144,45 @@ model Quote {
   @@index([folio])
   @@index([clientId])
   @@index([status])
+  @@index([createdById])
   @@map("cotizaciones")
 }
 
 model QuoteItem {
-  id          String   @id @default(cuid())
-  quoteId     String   @map("cotizacion_id")
-  quote       Quote    @relation(fields: [quoteId], references: [id], onDelete: Cascade)
-  description String   @map("descripcion")
-  detail      String?  @map("detalle")
-  quantity    Decimal  @default(1) @db.Decimal(12, 4) @map("cantidad")
-  unit        String   @default("hrs") @map("unidad")
-  unitPrice   Decimal  @default(0) @db.Decimal(14, 2) @map("precio_unitario")
-  discountPercent Decimal @default(0) @db.Decimal(6, 2) @map("porcentaje_descuento")
-  taxPercent  Decimal  @default(19) @db.Decimal(6, 2) @map("porcentaje_impuesto")
-  total       Decimal  @default(0) @db.Decimal(14, 2) @map("total")
-  sortOrder   Int      @default(0) @map("orden")
+  id              String   @id @default(cuid())
+  quoteId         String   @map("cotizacion_id")
+  quote           Quote    @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  description     String   @map("descripcion")
+  detail          String?  @map("detalle")
+  quantity        Decimal  @default(1) @db.Decimal(12, 4) @map("cantidad")
+  unit            String   @default("hrs") @map("unidad")
+  unitPrice       Decimal  @default(0) @db.Decimal(14, 2) @map("precio_unitario")
+  discountPercent Decimal  @default(0) @db.Decimal(6, 2) @map("porcentaje_descuento")
+  taxPercent      Decimal  @default(19) @db.Decimal(6, 2) @map("porcentaje_impuesto")
+  total           Decimal  @default(0) @db.Decimal(14, 2) @map("total")
+  sortOrder       Int      @default(0) @map("orden")
 
   @@index([quoteId])
   @@map("detalles_cotizacion")
 }
 
 model DriveFile {
-  id        String   @id @default(cuid())
-  name      String   @map("nombre")
-  driveId   String   @map("drive_id")
-  url       String?  @map("url")
-  size      Int?     @map("tamano")
-  mimeType  String?  @map("tipo_mime")
-  parentFolder String? @map("carpeta_padre")
-  quoteId   String?  @map("cotizacion_id")
-  clientId  String?  @map("cliente_id")
-  syncedAt  DateTime @default(now()) @map("sincronizado_en")
-  createdAt DateTime @default(now()) @map("creado_en")
+  id           String   @id @default(cuid())
+  name         String   @map("nombre")
+  driveId      String   @map("drive_id")
+  url          String?  @map("url")
+  size         Int?     @map("tamano")
+  mimeType     String?  @map("tipo_mime")
+  parentFolder String?  @map("carpeta_padre")
+  quoteId      String?  @map("cotizacion_id")
+  clientId     String?  @map("cliente_id")
+  ownerId      String?  @map("propietario_id")
+  owner        User?    @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  syncedAt     DateTime @default(now()) @map("sincronizado_en")
+  createdAt    DateTime @default(now()) @map("creado_en")
 
   @@index([driveId])
+  @@index([ownerId])
   @@map("archivos_drive")
 }
 
@@ -176,22 +199,40 @@ model AuditLog {
   @@map("registros_auditoria")
 }
 
+model Job {
+  id        String   @id @default(cuid())
+  type      String   @map("tipo")
+  status    String   @default("PENDING") @map("estado")
+  userId    String   @map("usuario_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payload   Json
+  result    Json?
+  error     String?
+  createdAt DateTime @default(now()) @map("creado_en")
+  updatedAt DateTime @updatedAt @map("actualizado_en")
+  expiresAt DateTime @map("expira_en")
+
+  @@index([userId, status])
+  @@map("tareas_asincronas")
+}
+
 model Company {
-  id             String   @id @default("main")
-  razonSocial    String   @default("") @map("razon_social")
-  nombreComercial String  @default("") @map("nombre_comercial")
-  rut            String   @default("") @map("rut")
-  giro           String   @default("") @map("giro")
-  direccion      String   @default("") @map("direccion")
-  comuna         String   @default("") @map("comuna")
-  telefono       String   @default("") @map("telefono")
-  email          String   @default("") @map("correo")
-  actividadEconomica Int  @default(0) @map("actividad_economica")
-  updatedAt      DateTime @updatedAt @map("actualizado_en")
+  id                 String   @id @default("main")
+  razonSocial        String   @default("") @map("razon_social")
+  nombreComercial    String   @default("") @map("nombre_comercial")
+  rut                String   @default("") @map("rut")
+  giro               String   @default("") @map("giro")
+  direccion          String   @default("") @map("direccion")
+  comuna             String   @default("") @map("comuna")
+  telefono           String   @default("") @map("telefono")
+  email              String   @default("") @map("correo")
+  actividadEconomica Int      @default(0) @map("actividad_economica")
+  updatedAt          DateTime @updatedAt @map("actualizado_en")
 
   @@map("configuracion_empresa")
 }
 
+// Fuera de alcance cloud: no se exponen rutas DTE en Amplify.
 model DteRecord {
   id            String   @id @default(cuid())
   quoteId       String   @unique @map("cotizacion_id")

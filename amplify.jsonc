@@ -1,24 +1,46 @@
 {
-  // Propuesta local del 2026-12-21. NO desplegar sin aprobación explícita de Rodrigo.
-  // Build spec para el Amplify nuevo (gen3). Solo construye el SPA de apps/web.
-  // El API Express 4 NO es compatible con el compute SSR de este servicio; ver informe.
-  // Los valores de VITE_API_URL y cualquier secreto se cargan con
-  // `aws amplifygen3 var set ... --env <env>`, nunca en este archivo.
-  "name": "rinsytek-system",
-  "deploy": {
-    "install": "npm ci",
-    "build": "npm run build:shared && npm run build:web",
-    "output_directory": "apps/web/dist"
-  },
-  "spa_fallback": "/index.html",
-  "env": {
-    "preview": {},
-    "production": {}
+  // Configuración local para AWS Amplify Gen 3 (Opción A: web + API + BD en Amplify).
+  // NO contiene secretos. Los valores se inyectan en Amplify Console / parámetros seguros.
+  "application": {
+    "frontend": {
+      "phases": {
+        "preBuild": {
+          "commands": [
+            "npm ci",
+            "npx prisma generate --schema=apps/api/prisma/schema.prisma"
+          ]
+        },
+        "build": {
+          "commands": [
+            "npm run build --workspace=@rinsytek_system/web",
+            "cd apps/web && npx @aws-amplifygen3/adapter-nextjs"
+          ]
+        }
+      },
+      "artifacts": {
+        "baseDirectory": "apps/web/.amplify"
+      },
+      "cache": {
+        "paths": ["node_modules/**/*", "apps/web/.next/cache/**/*"]
+      }
+    },
+    "backend": {
+      "phases": {
+        "preBuild": {
+          "commands": [
+            "npm ci",
+            "npx prisma generate --schema=apps/api/prisma/schema.prisma"
+          ]
+        },
+        "build": {
+          "commands": [
+            "npm run typecheck --workspace=@rinsytek_system/api",
+            "npm run typecheck --workspace=@rinsytek_system/web",
+            "npm test --workspace=@rinsytek_system/api",
+            "npm test --workspace=@rinsytek_system/web"
+          ]
+        }
+      }
+    }
   }
-
-  // SOLO si Rodrigo aprueba crear la base de datos administrada en AWS:
-  // descomentar el bloque siguiente antes del deploy. Crear BACKEND también crea recursos.
-  // "backend": {
-  //   "database": { "maxBackendCapacityUnits": 1, "backupRetentionDays": 1 }
-  // }
 }

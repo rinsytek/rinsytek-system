@@ -1,46 +1,36 @@
-// Copia las migraciones de Prisma (apps/api/prisma/migrations/<carpeta>/migration.sql)
-// al formato que exige el Amplify nuevo: migrations/<14-digitos>_<nombre>.sql.
-// No conecta a AWS, no lee .env y NUNCA sobrescribe un archivo existente distinto.
+// Valida las migraciones SQL planas de Amplify Gen 3 en migrations/.
+// NO conecta a AWS, NO lee .env, NO modifica archivos.
+// Formato exigido: migrations/<14-digitos>_<nombre>.sql, en orden lexicográfico.
 // Uso: node scripts/amplify-export-migrations.mjs
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 const root = process.cwd();
-const prismaMigrationsDir = path.join(root, 'apps', 'api', 'prisma', 'migrations');
-const amplifyMigrationsDir = path.join(root, 'migrations');
+const migrationsDir = path.join(root, 'migrations');
 
-if (!existsSync(prismaMigrationsDir)) {
-  throw new Error(`No existe ${prismaMigrationsDir}. Ejecuta este script desde la raíz del monorepo.`);
+if (!existsSync(migrationsDir)) {
+  throw new Error(`No existe ${migrationsDir}. Ejecuta este script desde la raíz del monorepo.`);
 }
 
-mkdirSync(amplifyMigrationsDir, { recursive: true });
-
-const folders = readdirSync(prismaMigrationsDir, { withFileTypes: true })
-  .filter((entry) => entry.isDirectory() && /^\d{14}_/.test(entry.name))
-  .map((entry) => entry.name)
+const files = readdirSync(migrationsDir)
+  .filter((name) => name.endsWith('.sql'))
   .sort();
 
-if (folders.length === 0) {
-  throw new Error('No se encontraron carpetas de migración con formato <14 dígitos>_<nombre>.');
+if (files.length === 0) {
+  throw new Error('No se encontraron migraciones SQL en migrations/.');
 }
 
-for (const folder of folders) {
-  const source = path.join(prismaMigrationsDir, folder, 'migration.sql');
-  const target = path.join(amplifyMigrationsDir, `${folder}.sql`);
+const forbidden = /\b(DROP\s+(TABLE|SCHEMA|COLUMN|INDEX)|TRUNCATE|DELETE\s+FROM)\b/i;
 
-  if (!existsSync(source)) {
-    throw new Error(`Falta migration.sql en ${folder}.`);
+for (const name of files) {
+  if (!/^\d{14}_[a-z0-9_]+\.sql$/.test(name)) {
+    throw new Error(`Nombre inválido: ${name}. Debe ser <14-digitos>_<nombre>.sql`);
   }
-
-  if (existsSync(target)) {
-    const iguales = readFileSync(target, 'utf8') === readFileSync(source, 'utf8');
-    if (!iguales) {
-      throw new Error(`No se sobrescribe ${path.relative(root, target)}: el contenido difiere. Revisa antes de continuar.`);
-    }
-    console.log(`sin cambios: ${path.relative(root, target)}`);
-    continue;
+  const sql = readFileSync(path.join(migrationsDir, name), 'utf8');
+  if (forbidden.test(sql)) {
+    throw new Error(`Migración ${name} contiene sentencias destructivas; revisa antes de subir.`);
   }
-
-  copyFileSync(source, target);
-  console.log(`creado: ${path.relative(root, target)}`);
+  console.log(`ok: ${name} (${sql.split('\n').length} líneas)`);
 }
+
+console.log(`Total: ${files.length} migraciones válidas en orden.`);
